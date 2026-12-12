@@ -69,6 +69,7 @@ Deno.serve(async (req: Request) => {
     const pagesResponse = await fetch(pagesUrl);
     if (!pagesResponse.ok) return redirectWithError("pages_fetch_failed");
     const pagesData = await pagesResponse.json();
+   
     const page = pagesData.data?.[0];
     if (!page?.id || !page.access_token) {
       return redirectWithError("no_manageable_facebook_page_found");

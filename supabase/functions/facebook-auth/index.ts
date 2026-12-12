@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set(
       "scope",
-      "pages_show_list,pages_read_engagement,pages_manage_posts",
+      "pages_show_list,pages_read_engagement,pages_manage_posts,business_management",
     );
     authUrl.searchParams.set("state", state);
 
