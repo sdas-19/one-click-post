@@ -227,14 +227,19 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
         const igOverride = overrides.instagram;
         const reelCaption = igOverride.caption || caption;
 
-        const result = await publishInstagramReel(videoUrl, reelCaption);
-        setPostStates((s) => ({
-          ...s,
-          instagram: {
-            status: "success",
-            message: `Reel published to Instagram (media ID: ${result.mediaId})`,
-          },
-        }));
+        try {
+          const result = await publishInstagramReel(videoUrl, reelCaption);
+          setPostStates((s) => ({
+            ...s,
+            instagram: {
+              status: "success",
+              message: `Reel published to Instagram (media ID: ${result.mediaId})`,
+            },
+          }));
+
+        } finally {
+          await supabase.storage.from("reels").remove([fileName]);
+        }
       } catch (err) {
         publishFailed = true;
         setPostStates((s) => ({
@@ -409,26 +414,26 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
 
         {(publishing ||
           Object.values(postStates).some((s) => s.status !== "idle")) && (
-          <div className="mt-3 space-y-1.5">
-            {selectedList.map((p) => {
-              const st = postStates[p.id];
-              if (st.status === "idle") return null;
-              const Icon = PLATFORM_ICONS[p.id];
-              return (
-                <div
-                  key={p.id}
-                  className="flex items-center gap-2.5 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-800"
-                >
-                  <Icon className="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
-                  <span className="flex-1 text-xs text-gray-600 dark:text-gray-300">
-                    {st.message}
-                  </span>
-                  <StatusIcon status={st.status} />
-                </div>
-              );
-            })}
-          </div>
-        )}
+            <div className="mt-3 space-y-1.5">
+              {selectedList.map((p) => {
+                const st = postStates[p.id];
+                if (st.status === "idle") return null;
+                const Icon = PLATFORM_ICONS[p.id];
+                return (
+                  <div
+                    key={p.id}
+                    className="flex items-center gap-2.5 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-800"
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
+                    <span className="flex-1 text-xs text-gray-600 dark:text-gray-300">
+                      {st.message}
+                    </span>
+                    <StatusIcon status={st.status} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
       </section>
     </div>
   );
