@@ -1,11 +1,12 @@
-import { supabase } from "@/lib/supabase";
+import { supabase, SUPABASE_URL } from "@/lib/supabase";
 
-const FUNCTION_BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1`;
+const FUNCTION_BASE = `${SUPABASE_URL}/functions/v1`;
 
 export async function startInstagramAuth(): Promise<void> {
   const res = await fetch(`${FUNCTION_BASE}/instagram-auth`, {
     headers: {
       Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
     },
   });
   if (!res.ok) {
@@ -42,6 +43,7 @@ export async function publishInstagramReel(
     method: "POST",
     headers: {
       Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ video_url: videoUrl, caption }),

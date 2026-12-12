@@ -6,10 +6,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-const APP_ID = Deno.env.get("INSTAGRAM_APP_ID") ?? "";
+const APP_ID = Deno.env.get("META_APP_ID") ?? "";
 const REDIRECT_URI = `${Deno.env.get("SUPABASE_URL") ?? ""}/functions/v1/instagram-callback`;
-const APP_URL = Deno.env.get("APP_URL") ?? "http://localhost:5173";
-
 const SCOPES = [
   "instagram_basic",
   "instagram_content_publish",
@@ -23,6 +21,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    if (!APP_ID) throw new Error("Missing META_APP_ID.");
     const state = crypto.randomUUID();
     const authUrl = new URL("https://www.facebook.com/v21.0/dialog/oauth");
     authUrl.searchParams.set("client_id", APP_ID);

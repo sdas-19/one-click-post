@@ -8,6 +8,7 @@ import { DEFAULT_ACCOUNTS } from "@/lib/platforms";
 import { useTheme } from "@/lib/useTheme";
 import { checkYouTubeConnected, disconnectYouTube } from "@/lib/youtube";
 import { checkInstagramConnected, disconnectInstagram } from "@/lib/instagram";
+import { disconnectFacebook, getFacebookAccount } from "@/lib/facebook";
 import type { PlatformId, PlatformMap, ViewId } from "@/types";
 
 type AlertType = { type: "success" | "error"; message: string };
@@ -28,6 +29,8 @@ export default function App() {
     const ytError = params.get("yt_error");
     const igConnected = params.get("ig_connected");
     const igError = params.get("ig_error");
+    const fbConnected = params.get("fb_connected");
+    const fbError = params.get("fb_error");
 
     if (ytConnected === "true") {
       setAlert({ type: "success", message: "YouTube connected successfully!" });
@@ -45,6 +48,14 @@ export default function App() {
       window.history.replaceState({}, "", window.location.pathname);
     }
 
+    if (fbConnected === "true") {
+      setAlert({ type: "success", message: "Facebook Page connected successfully!" });
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (fbError) {
+      setAlert({ type: "error", message: `Facebook connection failed: ${fbError}` });
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
     (async () => {
       const [ytConnected, igConnected] = await Promise.all([
         checkYouTubeConnected(),
@@ -59,6 +70,21 @@ export default function App() {
           ? { connected: true, handle: "Instagram Business Account" }
           : prev.instagram,
       }));
+
+      try {
+        const facebookAccount = await getFacebookAccount();
+        setAccounts((prev) => ({
+          ...prev,
+          facebook: facebookAccount.connected
+            ? { connected: true, handle: facebookAccount.pageName }
+            : prev.facebook,
+        }));
+      } catch (err) {
+        setAlert({
+          type: "error",
+          message: `Could not check connected accounts: ${(err as Error).message}`,
+        });
+      }
     })();
   }, []);
 
@@ -82,6 +108,17 @@ export default function App() {
             instagram: { connected: false, handle: "" },
           }));
         });
+      } else if (id === "facebook") {
+        disconnectFacebook()
+          .then(() => {
+            setAccounts((prev) => ({
+              ...prev,
+              facebook: { connected: false, handle: "" },
+            }));
+          })
+          .catch((err: Error) => {
+            setAlert({ type: "error", message: `Facebook disconnect failed: ${err.message}` });
+          });
       } else {
         setAccounts((prev) => ({
           ...prev,

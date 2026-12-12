@@ -4,6 +4,7 @@ import { PLATFORM_ICONS, PLATFORMS, type PlatformIcon } from "@/lib/platforms";
 import { StatusBadge } from "@/components/StatusBadge";
 import { startYouTubeAuth } from "@/lib/youtube";
 import { startInstagramAuth } from "@/lib/instagram";
+import { startFacebookAuth } from "@/lib/facebook";
 import type { PlatformId, PlatformMap } from "@/types";
 
 interface AccountsViewProps {
@@ -76,7 +77,8 @@ function AccountCard({
 
   const isYouTube = platformId === "youtube";
   const isInstagram = platformId === "instagram";
-  const usesOAuth = isYouTube || isInstagram;
+  const isFacebook = platformId === "facebook";
+  const usesOAuth = isYouTube || isInstagram || isFacebook;
 
   async function handleOAuthConnect() {
     setConnecting(true);
@@ -84,6 +86,7 @@ function AccountCard({
     try {
       if (isYouTube) await startYouTubeAuth();
       else if (isInstagram) await startInstagramAuth();
+      else if (isFacebook) await startFacebookAuth();
     } catch (err) {
       setError((err as Error).message);
       setConnecting(false);
@@ -140,7 +143,7 @@ function AccountCard({
               ) : (
                 <Plug className="h-4 w-4" />
               )}
-              {connecting ? "Opening Meta…" : isYouTube ? "Connect with Google" : "Connect with Meta"}
+              {connecting ? `Opening ${isYouTube ? "Google" : "Meta"}…` : isYouTube ? "Connect with Google" : "Connect with Meta"}
             </button>
             {connecting && (
               <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">

@@ -6,8 +6,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-const APP_ID = Deno.env.get("INSTAGRAM_APP_ID") ?? "";
-const APP_SECRET = Deno.env.get("INSTAGRAM_APP_SECRET") ?? "";
+const APP_ID = Deno.env.get("META_APP_ID") ?? "";
+const APP_SECRET = Deno.env.get("META_APP_SECRET") ?? "";
 const REDIRECT_URI = `${Deno.env.get("SUPABASE_URL") ?? ""}/functions/v1/instagram-callback`;
 const APP_URL = Deno.env.get("APP_URL") ?? "http://localhost:5173";
 
@@ -28,6 +28,9 @@ Deno.serve(async (req: Request) => {
 
     if (!code || !state) {
       return Response.redirect(`${APP_URL}?ig_error=missing_params`);
+    }
+    if (!APP_ID || !APP_SECRET) {
+      return Response.redirect(`${APP_URL}?ig_error=missing_server_configuration`);
     }
 
     const supabase = createClient(

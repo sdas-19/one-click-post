@@ -1,17 +1,21 @@
-import { supabase } from "@/lib/supabase";
+import { supabase, SUPABASE_URL } from "@/lib/supabase";
 
-const FUNCTION_BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1`;
+const FUNCTION_BASE = `${SUPABASE_URL}/functions/v1`;
+const FUNCTION_HEADERS = {
+  Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+  apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+};
 
 export async function startYouTubeAuth(): Promise<void> {
   const res = await fetch(`${FUNCTION_BASE}/youtube-auth`, {
-    headers: {
-      Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-    },
+    headers: FUNCTION_HEADERS,
   });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error("Failed to start YouTube authentication");
+    throw new Error(
+      data.message ?? data.error ?? `Failed to start YouTube authentication (${res.status})`,
+    );
   }
-  const data = await res.json();
   if (!data.url) {
     throw new Error("No auth URL returned");
   }
@@ -46,9 +50,7 @@ export async function uploadToYouTube(
 
   const res = await fetch(`${FUNCTION_BASE}/youtube-upload`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-    },
+    headers: FUNCTION_HEADERS,
     body: formData,
   });
 

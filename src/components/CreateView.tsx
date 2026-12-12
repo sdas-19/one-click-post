@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import { uploadToYouTube } from "@/lib/youtube";
 import { publishInstagramReel } from "@/lib/instagram";
+import { publishToFacebook } from "@/lib/facebook";
 import { PLATFORMS, PLATFORM_ICONS, emptyOverride } from "@/lib/platforms";
 import { MediaUploader, type MediaItem } from "@/components/MediaUploader";
 import { PlatformToggle } from "@/components/PlatformToggle";
@@ -62,7 +63,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     setOverrides((prev) => ({ ...prev, [id]: next }));
   }
 
-  async function savePost(status: "published" | "scheduled") {
+  async function savePost(status: "published" | "scheduled" | "failed") {
     const platforms = selectedList.map((p) => p.id);
     await supabase.from("posts").insert({
       media_name: media?.name ?? "",
@@ -91,11 +92,13 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
 
     setPublishing(true);
     setPostStates(emptyPostStates());
+    let publishFailed = false;
 
     const ytPlatform = selectedList.find((p) => p.id === "youtube");
     const igPlatform = selectedList.find((p) => p.id === "instagram");
+    const fbPlatform = selectedList.find((p) => p.id === "facebook");
     const otherPlatforms = selectedList.filter(
-      (p) => p.id !== "youtube" && p.id !== "instagram",
+      (p) => p.id !== "youtube" && p.id !== "instagram" && p.id !== "facebook",
     );
 
     // Simulated platforms (non-YouTube)
@@ -130,6 +133,38 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
       );
     });
 
+    if (fbPlatform && media?.file) {
+      setPostStates((s) => ({
+        ...s,
+        facebook: { status: "uploading", message: "Uploading media to Facebook…" },
+      }));
+
+      try {
+        const fbOverride = overrides.facebook;
+        const result = await publishToFacebook(
+          media.file,
+          fbOverride.title || media.name,
+          fbOverride.caption || caption,
+        );
+        setPostStates((s) => ({
+          ...s,
+          facebook: {
+            status: "success",
+            message: `Published to Facebook (post ID: ${result.postId})`,
+          },
+        }));
+      } catch (err) {
+        publishFailed = true;
+        setPostStates((s) => ({
+          ...s,
+          facebook: {
+            status: "error",
+            message: `Facebook post failed: ${(err as Error).message}`,
+          },
+        }));
+      }
+    }
+
     // Real YouTube upload
     if (ytPlatform && media?.file) {
       setPostStates((s) => ({
@@ -151,6 +186,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
           },
         }));
       } catch (err) {
+        publishFailed = true;
         setPostStates((s) => ({
           ...s,
           youtube: {
@@ -200,6 +236,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
           },
         }));
       } catch (err) {
+        publishFailed = true;
         setPostStates((s) => ({
           ...s,
           instagram: {
@@ -214,7 +251,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     timers.current.push(
       window.setTimeout(() => {
         setPublishing(false);
-        savePost("published");
+        savePost(publishFailed ? "failed" : "published");
       }, total),
     );
   }

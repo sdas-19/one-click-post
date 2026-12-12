@@ -6,10 +6,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-const CLIENT_ID = Deno.env.get("YOUTUBE_CLIENT_ID") ?? "";
-const REDIRECT_URI = `${Deno.env.get("SUPABASE_URL") ?? ""}/functions/v1/youtube-callback`;
-const APP_URL = Deno.env.get("APP_URL") ?? "http://localhost:5173";
-
 const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube",
@@ -21,10 +17,20 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const clientId = Deno.env.get("YOUTUBE_CLIENT_ID");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!clientId || !supabaseUrl || !serviceRoleKey) {
+      throw new Error(
+        "Missing YOUTUBE_CLIENT_ID or Supabase Edge Function configuration.",
+      );
+    }
+
+    const redirectUri = `${supabaseUrl}/functions/v1/youtube-callback`;
     const state = crypto.randomUUID();
     const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    authUrl.searchParams.set("client_id", CLIENT_ID);
-    authUrl.searchParams.set("redirect_uri", REDIRECT_URI);
+    authUrl.searchParams.set("client_id", clientId);
+    authUrl.searchParams.set("redirect_uri", redirectUri);
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set("scope", SCOPES);
     authUrl.searchParams.set("access_type", "offline");
@@ -32,15 +38,16 @@ Deno.serve(async (req: Request) => {
     authUrl.searchParams.set("state", state);
 
     const supabase = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+      supabaseUrl,
+      serviceRoleKey,
     );
-    await supabase.from("youtube_tokens").insert({
+    const { error } = await supabase.from("youtube_tokens").insert({
       access_token: state,
       refresh_token: null,
       token_type: "pending",
       scope: "",
     });
+    if (error) throw new Error(`Failed to save YouTube OAuth state: ${error.message}`);
 
     return new Response(
       JSON.stringify({ url: authUrl.toString() }),
