@@ -4,6 +4,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { AccountsView } from "@/components/AccountsView";
 import { CreateView } from "@/components/CreateView";
 import { HistoryView } from "@/components/HistoryView";
+import { AnalyticsView } from "@/components/AnalyticsView";
 import { DEFAULT_ACCOUNTS } from "@/lib/platforms";
 import { useTheme } from "@/lib/useTheme";
 import { checkYouTubeConnected, disconnectYouTube } from "@/lib/youtube";
@@ -239,8 +240,10 @@ export default function App() {
             />
           ) : view === "accounts" ? (
             <AccountsView accounts={accounts} onConnect={handleConnect} />
-          ) : (
+          ) : view === "history" ? (
             <HistoryView key={historyKey} />
+          ) : (
+            <AnalyticsView />
           )}
         </main>
       </div>

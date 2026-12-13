@@ -92,6 +92,11 @@ function StatCard({ label, value, icon }: { label: string; value: number; icon?:
 
 function PostRow({ post }: { post: PostRecord }) {
   const platforms = (post.platforms || []) as string[];
+  const platformMetrics = [
+    { id: "youtube", label: "YouTube", views: post.youtube_views, likes: post.youtube_likes, comments: post.youtube_comments },
+    { id: "instagram", label: "Instagram", views: post.instagram_views, likes: post.instagram_likes, comments: post.instagram_comments },
+    { id: "facebook", label: "Facebook", views: post.facebook_views, likes: post.facebook_likes, comments: post.facebook_comments },
+  ].filter((metrics) => [metrics.views, metrics.likes, metrics.comments].some((value) => value != null));
   const isScheduled = post.status === "scheduled";
   const scheduledDate = post.scheduled_for ? new Date(post.scheduled_for) : null;
   const created = new Date(post.created_at);
@@ -136,6 +141,22 @@ function PostRow({ post }: { post: PostRecord }) {
               );
             })}
           </div>
+          {platformMetrics.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {platformMetrics.map((metrics) => (
+                <span
+                  key={metrics.id}
+                  title={`${metrics.label} live metrics`}
+                  className="rounded-md bg-gray-100 px-2 py-1 text-[10px] text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                >
+                  {metrics.label}
+                  {metrics.views != null && ` · ${metrics.views.toLocaleString()} views`}
+                  {metrics.likes != null && ` · ${metrics.likes.toLocaleString()} likes`}
+                  {metrics.comments != null && ` · ${metrics.comments.toLocaleString()} comments`}
+                </span>
+              ))}
+            </div>
+          )}
 
           {/* Meta */}
           <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-400 dark:text-gray-500">

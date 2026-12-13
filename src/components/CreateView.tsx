@@ -28,6 +28,12 @@ interface PostState {
   message: string;
 }
 
+interface PublishedPlatformIds {
+  youtube_video_id: string | null;
+  instagram_media_id: string | null;
+  facebook_post_id: string | null;
+}
+
 interface GeneratedCaptions {
   youtube: { title: string; description: string };
   instagram: { caption: string };
@@ -35,6 +41,11 @@ interface GeneratedCaptions {
 }
 
 const CAPTION_PLATFORM_ORDER: PlatformId[] = ["youtube", "instagram", "facebook"];
+const EMPTY_PUBLISHED_PLATFORM_IDS: PublishedPlatformIds = {
+  youtube_video_id: null,
+  instagram_media_id: null,
+  facebook_post_id: null,
+};
 
 export function CreateView({ accounts, selected, onToggle, onPublished }: CreateViewProps) {
   const [media, setMedia] = useState<MediaItem | null>(null);
@@ -51,6 +62,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     () => emptyPostStates(),
   );
   const [publishing, setPublishing] = useState(false);
+  const [publishNotice, setPublishNotice] = useState("");
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [scheduleAt, setScheduleAt] = useState("");
   const timers = useRef<number[]>([]);
@@ -149,7 +161,10 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     }
   }
 
-  async function savePost(status: "published" | "scheduled" | "failed") {
+  async function savePost(
+    status: "published" | "scheduled" | "failed",
+    publishedIds: PublishedPlatformIds = EMPTY_PUBLISHED_PLATFORM_IDS,
+  ) {
     const platforms = selectedList.map((p) => p.id);
     const savedCaption = selectedList
       .map((platform) => {
@@ -158,7 +173,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
       })
       .filter(Boolean)
       .join("\n\n");
-    await supabase.from("posts").insert({
+    const record = {
       media_name: media?.name ?? "",
       media_type: media?.type ?? "image",
       caption: savedCaption,
@@ -166,7 +181,19 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
       status,
       views: status === "published" ? Math.floor(Math.random() * 5000) + 100 : 0,
       scheduled_for: isScheduled ? new Date(scheduleAt).toISOString() : null,
-    });
+    };
+    const analyticsFields = Object.values(publishedIds).some(Boolean) ? publishedIds : {};
+    const { error } = await supabase.from("posts").insert({ ...record, ...analyticsFields });
+    if (error) {
+      if (!isMissingAnalyticsColumns(error)) throw error;
+      const { error: fallbackError } = await supabase.from("posts").insert(record);
+      if (fallbackError) throw fallbackError;
+      setPublishNotice(
+        "Post saved, but platform IDs could not be recorded. Apply the post analytics migration to enable live stats.",
+      );
+    } else {
+      setPublishNotice("");
+    }
     onPublished();
   }
 
@@ -174,7 +201,12 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     if (!canPublish) return;
 
     if (isScheduled) {
-      savePost("scheduled");
+      setPublishNotice("");
+      void savePost("scheduled").catch((error: unknown) => {
+        setPublishNotice(
+          `Scheduled post could not be saved to history: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
       setPostStates(() => ({
         ...emptyPostStates(),
         facebook: { status: "success", message: `Scheduled for ${formatSchedule(scheduleAt)}` },
@@ -185,7 +217,9 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
 
     setPublishing(true);
     setPostStates(emptyPostStates());
+    setPublishNotice("");
     let publishFailed = false;
+    const publishedIds = { ...EMPTY_PUBLISHED_PLATFORM_IDS };
 
     const ytPlatform = selectedList.find((p) => p.id === "youtube");
     const igPlatform = selectedList.find((p) => p.id === "instagram");
@@ -204,6 +238,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
           fbOverride.title || media.name,
           appendHashtags(fbOverride.caption, fbOverride.hashtags),
         );
+        publishedIds.facebook_post_id = result.postId;
         setPostStates((s) => ({
           ...s,
           facebook: {
@@ -236,6 +271,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
         const description = appendHashtags(ytOverride.caption, ytOverride.hashtags);
 
         const result = await uploadToYouTube(media.file, title, description);
+        publishedIds.youtube_video_id = result.videoId;
         setPostStates((s) => ({
           ...s,
           youtube: {
@@ -287,6 +323,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
 
         try {
           const result = await publishInstagramReel(videoUrl, reelCaption);
+          publishedIds.instagram_media_id = result.mediaId;
           setPostStates((s) => ({
             ...s,
             instagram: {
@@ -310,10 +347,14 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
       }
     }
 
+    void savePost(publishFailed ? "failed" : "published", publishedIds).catch((error: unknown) => {
+      setPublishNotice(
+        `Published post could not be saved to history: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
     timers.current.push(
       window.setTimeout(() => {
         setPublishing(false);
-        savePost(publishFailed ? "failed" : "published");
       }, 2000),
     );
   }
@@ -519,6 +560,11 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
             Add media to enable publishing.
           </p>
         )}
+        {publishNotice && (
+          <p role="alert" className="mt-2 text-center text-xs text-amber-700 dark:text-amber-400">
+            {publishNotice}
+          </p>
+        )}
 
         {(publishing ||
           Object.values(postStates).some((s) => s.status !== "idle")) && (
@@ -579,6 +625,14 @@ function emptyPostStates(): Record<PlatformId, PostState> {
     instagram: { status: "idle", message: "" },
     youtube: { status: "idle", message: "" },
   };
+}
+
+function isMissingAnalyticsColumns(error: { code?: string; message: string }) {
+  const referencesAnalyticsColumn =
+    /youtube_video_id|instagram_media_id|facebook_post_id|analytics_synced_at|youtube_views|instagram_views|facebook_views/i.test(
+      error.message,
+    );
+  return referencesAnalyticsColumn && (error.code === "42703" || error.code === "PGRST204");
 }
 
 function appendHashtags(text: string, hashtags: string) {

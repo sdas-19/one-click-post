@@ -1,0 +1,17 @@
+ALTER TABLE posts
+  ALTER COLUMN views TYPE bigint,
+  ADD COLUMN IF NOT EXISTS youtube_video_id text,
+  ADD COLUMN IF NOT EXISTS instagram_media_id text,
+  ADD COLUMN IF NOT EXISTS facebook_post_id text,
+  ADD COLUMN IF NOT EXISTS youtube_views bigint,
+  ADD COLUMN IF NOT EXISTS youtube_likes bigint,
+  ADD COLUMN IF NOT EXISTS youtube_comments bigint,
+  ADD COLUMN IF NOT EXISTS instagram_views bigint,
+  ADD COLUMN IF NOT EXISTS instagram_likes bigint,
+  ADD COLUMN IF NOT EXISTS instagram_comments bigint,
+  ADD COLUMN IF NOT EXISTS facebook_views bigint,
+  ADD COLUMN IF NOT EXISTS facebook_likes bigint,
+  ADD COLUMN IF NOT EXISTS facebook_comments bigint,
+  ADD COLUMN IF NOT EXISTS likes bigint NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS comments bigint NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS analytics_synced_at timestamptz;

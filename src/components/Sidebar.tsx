@@ -1,4 +1,4 @@
-import { LayoutGrid, PlusCircle, Sparkles, History } from "lucide-react";
+import { LayoutGrid, PlusCircle, Sparkles, History, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ViewId } from "@/types";
 
@@ -12,6 +12,7 @@ const NAV: { id: ViewId; label: string; icon: typeof LayoutGrid }[] = [
   { id: "create", label: "Create Post", icon: PlusCircle },
   { id: "accounts", label: "Accounts", icon: LayoutGrid },
   { id: "history", label: "Post History", icon: History },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
 ];
 
 export function Sidebar({ view, onView, connectedCount }: SidebarProps) {
