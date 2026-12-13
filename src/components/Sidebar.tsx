@@ -59,7 +59,7 @@ export function Sidebar({ view, onView, connectedCount }: SidebarProps) {
         <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Connected accounts</p>
         <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-gray-100">
           {connectedCount}
-          <span className="text-sm font-normal text-gray-400 dark:text-gray-500"> / 5</span>
+          <span className="text-sm font-normal text-gray-400 dark:text-gray-500"> / 3</span>
         </p>
       </div>
     </aside>

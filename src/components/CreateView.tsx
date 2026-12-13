@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, Loader2, CheckCircle2, AlertCircle, Hash, CalendarClock, X } from "lucide-react";
+import { Send, Loader2, CheckCircle2, AlertCircle, CalendarClock, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import { uploadToYouTube } from "@/lib/youtube";
@@ -28,9 +28,20 @@ interface PostState {
   message: string;
 }
 
+interface GeneratedCaptions {
+  youtube: { title: string; description: string };
+  instagram: { caption: string };
+  facebook: { caption: string };
+}
+
+const CAPTION_PLATFORM_ORDER: PlatformId[] = ["youtube", "instagram", "facebook"];
+
 export function CreateView({ accounts, selected, onToggle, onPublished }: CreateViewProps) {
   const [media, setMedia] = useState<MediaItem | null>(null);
-  const [caption, setCaption] = useState("");
+  const [activePlatform, setActivePlatform] = useState<PlatformId>("youtube");
+  const [generationPrompt, setGenerationPrompt] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState("");
   const [overrides, setOverrides] = useState<OverrideMap>(() => ({
     facebook: emptyOverride(),
     instagram: emptyOverride(),
@@ -52,19 +63,105 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
 
   const selectedList = PLATFORMS.filter((p) => selected.has(p.id));
   const hasMedia = media !== null;
+  const hasImage = media?.file.type.startsWith("image/") ?? false;
   const canPublish = selectedList.length > 0 && hasMedia && !publishing;
   const isScheduled = scheduleEnabled && scheduleAt.length > 0;
+  const canGenerate = !isGenerating && (hasMedia || generationPrompt.trim().length > 0);
 
   function setOverride(id: PlatformId, next: (typeof overrides)[PlatformId]) {
     setOverrides((prev) => ({ ...prev, [id]: next }));
   }
 
+  async function generateCaptions() {
+    if (!canGenerate) return;
+
+    setIsGenerating(true);
+    setGenerationError("");
+    try {
+      let imageBase64: string | undefined;
+      let mimeType: string | undefined;
+      if (hasImage && media) {
+        if (media.file.size > 10 * 1024 * 1024) {
+          throw new Error("Please use an image smaller than 10 MB.");
+        }
+        imageBase64 = await fileToBase64(media.file);
+        mimeType = media.file.type || "image/jpeg";
+      }
+
+      const prompt = generationPrompt.trim();
+      const { data, error } = await supabase.functions.invoke<unknown>(
+        "generate-captions",
+        {
+          body: {
+            prompt,
+            imageBase64,
+            mimeType,
+            mediaType: media?.type,
+            filename: media?.name,
+          },
+        },
+      );
+      if (error) {
+        if (error.context instanceof Response) {
+          const errorBody: unknown = await error.context.clone().json().catch(() => null);
+          if (
+            typeof errorBody === "object" &&
+            errorBody !== null &&
+            "error" in errorBody &&
+            typeof errorBody.error === "string"
+          ) {
+            throw new Error(errorBody.error);
+          }
+        }
+        throw new Error(error.message);
+      }
+
+      const generated = parseGeneratedCaptions(data);
+      const youtube = splitTrailingHashtags(generated.youtube.description);
+      const instagram = splitTrailingHashtags(generated.instagram.caption);
+      const facebook = splitTrailingHashtags(generated.facebook.caption);
+
+      setOverrides((previous) => ({
+        ...previous,
+        youtube: {
+          title: generated.youtube.title,
+          caption: youtube.caption,
+          hashtags: youtube.hashtags,
+        },
+        instagram: {
+          ...previous.instagram,
+          caption: instagram.caption,
+          hashtags: instagram.hashtags,
+        },
+        facebook: {
+          ...previous.facebook,
+          caption: facebook.caption,
+          hashtags: facebook.hashtags,
+        },
+      }));
+      setActivePlatform("youtube");
+    } catch (error) {
+      setGenerationError(
+        error instanceof Error ? error.message : "Could not generate captions. Please try again.",
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  }
+
   async function savePost(status: "published" | "scheduled" | "failed") {
     const platforms = selectedList.map((p) => p.id);
+    const savedCaption = selectedList
+      .map((platform) => {
+        const text = getPlatformPostText(platform.id, overrides[platform.id]);
+        return text ? `${platform.name}: ${text}` : "";
+      })
+      .filter(Boolean)
+      .join("\n\n");
     await supabase.from("posts").insert({
       media_name: media?.name ?? "",
       media_type: media?.type ?? "image",
-      caption,
+      caption: savedCaption,
       platforms,
       status,
       views: status === "published" ? Math.floor(Math.random() * 5000) + 100 : 0,
@@ -105,7 +202,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
         const result = await publishToFacebook(
           media.file,
           fbOverride.title || media.name,
-          fbOverride.caption || caption,
+          appendHashtags(fbOverride.caption, fbOverride.hashtags),
         );
         setPostStates((s) => ({
           ...s,
@@ -136,7 +233,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
       try {
         const ytOverride = overrides.youtube;
         const title = ytOverride.title || media.name || "Untitled Video";
-        const description = ytOverride.caption || caption;
+        const description = appendHashtags(ytOverride.caption, ytOverride.hashtags);
 
         const result = await uploadToYouTube(media.file, title, description);
         setPostStates((s) => ({
@@ -186,7 +283,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
         }));
 
         const igOverride = overrides.instagram;
-        const reelCaption = igOverride.caption || caption;
+        const reelCaption = appendHashtags(igOverride.caption, igOverride.hashtags);
 
         try {
           const result = await publishInstagramReel(videoUrl, reelCaption);
@@ -226,6 +323,7 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     : isScheduled
       ? `Schedule for ${selectedList.length} Selected`
       : `Publish to ${selectedList.length || "All"} Selected`;
+  const activePlatformConfig = PLATFORMS.find((item) => item.id === activePlatform);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -234,33 +332,104 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
           Create a Post
         </h1>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Upload one media file, write a caption, and publish everywhere at once.
+          Upload one media file, tailor your copy for each platform, and publish everywhere at once.
         </p>
       </header>
 
       {/* Media */}
       <section className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-        <SectionTitle>Media</SectionTitle>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <SectionTitle>Media</SectionTitle>
+          <button
+            type="button"
+            onClick={generateCaptions}
+            disabled={!canGenerate}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors",
+              canGenerate
+                ? "bg-violet-600 text-white hover:bg-violet-700"
+                : "cursor-not-allowed bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-600",
+            )}
+          >
+            {isGenerating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}
+            {isGenerating ? "Generating…" : "✨ Generate AI Captions & #"}
+          </button>
+        </div>
         <MediaUploader media={media} onMedia={setMedia} />
+        {media?.type === "video" && (
+          <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">
+            Video bytes are not sent to the AI. Captions use the filename and any context you provide.
+          </p>
+        )}
+        <label className="mt-3 block">
+          <span className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
+            Optional context for the AI
+          </span>
+          <input
+            value={generationPrompt}
+            onChange={(event) => setGenerationPrompt(event.target.value)}
+            placeholder={
+              media?.type === "video"
+                ? "Describe the video and what the post should emphasize…"
+                : "Describe what the post should emphasize…"
+            }
+            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-gray-500"
+          />
+        </label>
+        {generationError && (
+          <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
+            {generationError}
+          </p>
+        )}
       </section>
 
-      {/* Caption */}
+      {/* Per-platform captions */}
       <section className="mt-4 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-        <SectionTitle>Global caption &amp; bio</SectionTitle>
-        <textarea
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-          rows={4}
-          placeholder="Write a caption that works across all your platforms…"
-          className="w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-gray-500"
-        />
-        <div className="mt-2 flex items-center justify-between text-xs text-gray-400 dark:text-gray-500">
-          <span className="flex items-center gap-1">
-            <Hash className="h-3 w-3" />
-            Shared by default — override per platform below
-          </span>
-          <span>{caption.length} chars</span>
+        <div className="mb-3 flex items-center justify-between">
+          <SectionTitle>Platform captions</SectionTitle>
+          <span className="text-xs text-gray-400 dark:text-gray-500">Each platform is independent</span>
         </div>
+        <div
+          role="tablist"
+          aria-label="Platform caption editor"
+          className="mb-4 flex gap-1 rounded-xl bg-gray-100 p-1 dark:bg-gray-800"
+        >
+          {CAPTION_PLATFORM_ORDER.map((id) => {
+            const platform = PLATFORMS.find((item) => item.id === id);
+            if (!platform) return null;
+            const Icon = PLATFORM_ICONS[id];
+            const active = activePlatform === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActivePlatform(id)}
+                className={cn(
+                  "flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-gray-100"
+                    : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {platform.name}
+              </button>
+            );
+          })}
+        </div>
+        {activePlatformConfig && (
+          <OverrideCard
+            platform={activePlatformConfig}
+            override={overrides[activePlatform]}
+            onChange={(next) => setOverride(activePlatform, next)}
+          />
+        )}
       </section>
 
       {/* Platform selection */}
@@ -286,27 +455,6 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
           </p>
         )}
       </section>
-
-      {/* Overrides */}
-      {selectedList.length > 0 && (
-        <section className="mt-4 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-          <SectionTitle>Per-platform overrides</SectionTitle>
-          <p className="mb-3 text-xs text-gray-400 dark:text-gray-500">
-            Leave a field blank to use the global caption.
-          </p>
-          <div className="space-y-2.5">
-            {selectedList.map((p) => (
-              <OverrideCard
-                key={p.id}
-                platform={p}
-                override={overrides[p.id]}
-                globalCaption={caption}
-                onChange={(next) => setOverride(p.id, next)}
-              />
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* Schedule */}
       <section className="mt-4 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
@@ -431,4 +579,79 @@ function emptyPostStates(): Record<PlatformId, PostState> {
     instagram: { status: "idle", message: "" },
     youtube: { status: "idle", message: "" },
   };
+}
+
+function appendHashtags(text: string, hashtags: string) {
+  const body = text.trim();
+  const tags = hashtags.trim();
+  if (!body) return tags;
+  return tags ? `${body}\n\n${tags}` : body;
+}
+
+function getPlatformPostText(platformId: PlatformId, override: OverrideMap[PlatformId]) {
+  const body = appendHashtags(override.caption, override.hashtags);
+  return platformId === "youtube"
+    ? [override.title.trim(), body].filter(Boolean).join("\n\n")
+    : body;
+}
+
+function splitTrailingHashtags(value: string) {
+  const match = value.match(/(?:^|\s)((?:#[\p{L}\p{N}_]+\s*)+)$/u);
+  if (!match || match.index === undefined) {
+    return { caption: value.trim(), hashtags: "" };
+  }
+  return {
+    caption: value.slice(0, match.index).trim(),
+    hashtags: match[1].trim(),
+  };
+}
+
+function parseGeneratedCaptions(value: unknown): GeneratedCaptions {
+  if (typeof value !== "object" || value === null) {
+    throw new Error("The caption generator returned an invalid response.");
+  }
+  const result = value as Record<string, unknown>;
+  const youtube = result.youtube;
+  const instagram = result.instagram;
+  const facebook = result.facebook;
+  if (
+    typeof youtube !== "object" ||
+    youtube === null ||
+    typeof instagram !== "object" ||
+    instagram === null ||
+    typeof facebook !== "object" ||
+    facebook === null
+  ) {
+    throw new Error("The caption generator returned an incomplete response.");
+  }
+
+  const youtubeResult = youtube as Record<string, unknown>;
+  const instagramResult = instagram as Record<string, unknown>;
+  const facebookResult = facebook as Record<string, unknown>;
+  if (
+    typeof youtubeResult.title !== "string" ||
+    typeof youtubeResult.description !== "string" ||
+    typeof instagramResult.caption !== "string" ||
+    typeof facebookResult.caption !== "string"
+  ) {
+    throw new Error("The caption generator returned invalid platform captions.");
+  }
+  return {
+    youtube: {
+      title: youtubeResult.title,
+      description: youtubeResult.description,
+    },
+    instagram: { caption: instagramResult.caption },
+    facebook: { caption: facebookResult.caption },
+  };
+}
+
+async function fileToBase64(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
 }

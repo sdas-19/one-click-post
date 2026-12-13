@@ -8,6 +8,7 @@ Set these Supabase Edge Function secrets:
 
 - Meta (Facebook and Instagram): `META_APP_ID`, `META_APP_SECRET`
 - YouTube: `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`
+- AI caption generation: `GEMINI_API_KEY`
 - Shared by the functions: `APP_URL` (the deployed frontend URL)
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase in the
