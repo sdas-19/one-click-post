@@ -28,8 +28,6 @@ interface PostState {
   message: string;
 }
 
-const STEP_DELAY = 700;
-
 export function CreateView({ accounts, selected, onToggle, onPublished }: CreateViewProps) {
   const [media, setMedia] = useState<MediaItem | null>(null);
   const [caption, setCaption] = useState("");
@@ -37,8 +35,6 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     facebook: emptyOverride(),
     instagram: emptyOverride(),
     youtube: emptyOverride(),
-    tiktok: emptyOverride(),
-    snapchat: emptyOverride(),
   }));
   const [postStates, setPostStates] = useState<Record<PlatformId, PostState>>(
     () => emptyPostStates(),
@@ -97,41 +93,6 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     const ytPlatform = selectedList.find((p) => p.id === "youtube");
     const igPlatform = selectedList.find((p) => p.id === "instagram");
     const fbPlatform = selectedList.find((p) => p.id === "facebook");
-    const otherPlatforms = selectedList.filter(
-      (p) => p.id !== "youtube" && p.id !== "instagram" && p.id !== "facebook",
-    );
-
-    // Simulated platforms (non-YouTube)
-    otherPlatforms.forEach((p, idx) => {
-      const base = idx * (STEP_DELAY * 1.6);
-      timers.current.push(
-        window.setTimeout(() => {
-          setPostStates((s) => ({
-            ...s,
-            [p.id]: { status: "uploading", message: "Uploading media…" },
-          }));
-        }, base),
-      );
-      timers.current.push(
-        window.setTimeout(() => {
-          setPostStates((s) => ({
-            ...s,
-            [p.id]: { status: "posting", message: `Posting to ${p.name}…` },
-          }));
-        }, base + STEP_DELAY),
-      );
-      const fail = Math.random() < 0.08 && idx > 0;
-      timers.current.push(
-        window.setTimeout(() => {
-          setPostStates((s) => ({
-            ...s,
-            [p.id]: fail
-              ? { status: "error", message: "Failed — token expired" }
-              : { status: "success", message: `Posted to ${p.name}` },
-          }));
-        }, base + STEP_DELAY * 2),
-      );
-    });
 
     if (fbPlatform && media?.file) {
       setPostStates((s) => ({
@@ -252,12 +213,11 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
       }
     }
 
-    const total = Math.max(otherPlatforms.length * (STEP_DELAY * 2.2) + STEP_DELAY, 2000);
     timers.current.push(
       window.setTimeout(() => {
         setPublishing(false);
         savePost(publishFailed ? "failed" : "published");
-      }, total),
+      }, 2000),
     );
   }
 
@@ -470,7 +430,5 @@ function emptyPostStates(): Record<PlatformId, PostState> {
     facebook: { status: "idle", message: "" },
     instagram: { status: "idle", message: "" },
     youtube: { status: "idle", message: "" },
-    tiktok: { status: "idle", message: "" },
-    snapchat: { status: "idle", message: "" },
   };
 }

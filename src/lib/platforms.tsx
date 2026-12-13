@@ -26,30 +26,12 @@ function YouTubeIcon({ className }: IconProps) {
   );
 }
 
-function TikTokIcon({ className }: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden>
-      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.06v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.3 0 .6.05.88.13v-3.1a5.96 5.96 0 0 0-.88-.07A5.97 5.97 0 0 0 3 15.03a5.97 5.97 0 0 0 5.97 5.97A5.97 5.97 0 0 0 14.94 15V8.66a7.86 7.86 0 0 0 4.57 1.46V7.06a4.85 4.85 0 0 1-.08-.37z" />
-    </svg>
-  );
-}
-
-function SnapchatIcon({ className }: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden>
-      <path d="M12.2 23h-.41c-.31 0-.32-.01-.95-.08a4.3 4.3 0 0 1-1.3-.27 2.7 2.7 0 0 0-.94-.2c-.2-.08-.4-.17-.6-.27-.4-.2-.8-.2-1.2 0-.27.13-.54.27-.82.37-.5.18-.9-.06-.97-.6-.04-.27-.06-.55-.1-.82-.05-.36-.2-.5-.56-.56-.2-.03-.4-.05-.6-.1-.5-.13-.6-.45-.2-.8.34-.3.75-.5 1.15-.66.6-.24 1.1-.6 1.5-1.1.2-.25.3-.5.15-.82a4.7 4.7 0 0 0-.3-.5c-.4-.65-.8-1.3-1-2.05-.2-.8-.1-1.5.4-2.15.4-.5.5-1.1.5-1.7 0-.6 0-1.2.1-1.8.2-1.4.9-2.5 2.1-3.2a5.5 5.5 0 0 1 3.7-.5c.6.1 1.2.3 1.7.6 1.1.7 1.8 1.7 2 3 .1.6.1 1.2.1 1.8 0 .6.1 1.2.5 1.7.5.65.6 1.35.4 2.15-.2.75-.6 1.4-1 2.05-.1.17-.2.33-.3.5-.15.32-.05.57.15.82.4.5.9.86 1.5 1.1.4.16.8.36 1.15.66.4.35.3.67-.2.8-.2.05-.4.07-.6.1-.36.06-.5.2-.56.56-.04.27-.06.55-.1.82-.07.54-.47.78-.97.6-.28-.1-.55-.24-.82-.37-.4-.2-.8-.2-1.2 0-.2.1-.4.19-.6.27a2.7 2.7 0 0 1-.94.2 4.3 4.3 0 0 1-1.3.27c-.63.07-.64.08-.95.08z" />
-    </svg>
-  );
-}
-
 export type PlatformIcon = (props: IconProps) => JSX.Element;
 
 export const PLATFORM_ICONS: Record<PlatformId, PlatformIcon> = {
   facebook: FacebookIcon,
   instagram: InstagramIcon,
   youtube: YouTubeIcon,
-  tiktok: TikTokIcon,
-  snapchat: SnapchatIcon,
 };
 
 export const PLATFORMS: PlatformConfig[] = [
@@ -74,28 +56,12 @@ export const PLATFORMS: PlatformConfig[] = [
     brand: "#FF0000",
     fields: ["title", "caption", "hashtags"],
   },
-  {
-    id: "tiktok",
-    name: "TikTok",
-    handleLabel: "Username",
-    brand: "#111827",
-    fields: ["title", "caption", "hashtags"],
-  },
-  {
-    id: "snapchat",
-    name: "Snapchat",
-    handleLabel: "Username",
-    brand: "#FFFC00",
-    fields: ["title", "caption"],
-  },
 ];
 
 export const DEFAULT_ACCOUNTS: PlatformMap = {
   facebook: { connected: false, handle: "" },
   instagram: { connected: false, handle: "" },
   youtube: { connected: false, handle: "" },
-  tiktok: { connected: false, handle: "" },
-  snapchat: { connected: false, handle: "" },
 };
 
 export function emptyOverride() {

@@ -1,9 +1,7 @@
 export type PlatformId =
   | "facebook"
   | "instagram"
-  | "youtube"
-  | "tiktok"
-  | "snapchat";
+  | "youtube";
 
 export type ConnectionStatus = "connected" | "disconnected";
 
