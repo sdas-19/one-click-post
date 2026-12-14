@@ -45,11 +45,13 @@ export async function publishToFacebook(
   file: File,
   title: string,
   caption: string,
+  format: "reel" | "video" = "video",
 ): Promise<{ postId: string; mediaId: string }> {
   const formData = new FormData();
   formData.append("media", file);
   formData.append("title", title);
   formData.append("caption", caption);
+  formData.append("format", format);
 
   const response = await fetch(`${FUNCTION_BASE}/facebook-upload`, {
     method: "POST",

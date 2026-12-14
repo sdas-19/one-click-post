@@ -10,10 +10,13 @@ import { MediaUploader, type MediaItem } from "@/components/MediaUploader";
 import { PlatformToggle } from "@/components/PlatformToggle";
 import { OverrideCard } from "@/components/OverrideCard";
 import type {
+  AspectRatio,
   OverrideMap,
   PlatformId,
   PlatformMap,
   PostStatus,
+  VideoFormat,
+  VideoFormatMap,
 } from "@/types";
 
 interface CreateViewProps {
@@ -41,6 +44,8 @@ interface GeneratedCaptions {
 }
 
 const CAPTION_PLATFORM_ORDER: PlatformId[] = ["youtube", "instagram", "facebook"];
+type VideoPreset = "everywhere" | "landscape" | "custom";
+
 const EMPTY_PUBLISHED_PLATFORM_IDS: PublishedPlatformIds = {
   youtube_video_id: null,
   instagram_media_id: null,
@@ -49,6 +54,12 @@ const EMPTY_PUBLISHED_PLATFORM_IDS: PublishedPlatformIds = {
 
 export function CreateView({ accounts, selected, onToggle, onPublished }: CreateViewProps) {
   const [media, setMedia] = useState<MediaItem | null>(null);
+  const [videoFormats, setVideoFormats] = useState<VideoFormatMap>({
+    youtube: "short",
+    instagram: "reel",
+    facebook: "reel",
+  });
+  const [videoPreset, setVideoPreset] = useState<VideoPreset>("everywhere");
   const [activePlatform, setActivePlatform] = useState<PlatformId>("youtube");
   const [generationPrompt, setGenerationPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -73,6 +84,17 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     };
   }, []);
 
+  useEffect(() => {
+    if (media?.type !== "video") return;
+    if (media.aspectRatio === "9:16") {
+      setVideoPreset("everywhere");
+      setVideoFormats({ youtube: "short", instagram: "reel", facebook: "reel" });
+    } else if (media.aspectRatio === "16:9") {
+      setVideoPreset("landscape");
+      setVideoFormats({ youtube: "full", instagram: "reel", facebook: "full" });
+    }
+  }, [media]);
+
   const selectedList = PLATFORMS.filter((p) => selected.has(p.id));
   const hasMedia = media !== null;
   const hasImage = media?.file.type.startsWith("image/") ?? false;
@@ -82,6 +104,20 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
 
   function setOverride(id: PlatformId, next: (typeof overrides)[PlatformId]) {
     setOverrides((prev) => ({ ...prev, [id]: next }));
+  }
+
+  function applyVideoPreset(preset: Exclude<VideoPreset, "custom">) {
+    setVideoPreset(preset);
+    setVideoFormats(
+      preset === "everywhere"
+        ? { youtube: "short", instagram: "reel", facebook: "reel" }
+        : { youtube: "full", instagram: "reel", facebook: "full" },
+    );
+  }
+
+  function setPlatformVideoFormat(id: PlatformId, format: VideoFormat) {
+    setVideoFormats((previous) => ({ ...previous, [id]: format }));
+    setVideoPreset("custom");
   }
 
   async function generateCaptions() {
@@ -233,10 +269,14 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
 
       try {
         const fbOverride = overrides.facebook;
+        const facebookFile = media.type === "image"
+          ? await cropImageForUpload(media)
+          : media.file;
         const result = await publishToFacebook(
-          media.file,
+          facebookFile,
           fbOverride.title || media.name,
           appendHashtags(fbOverride.caption, fbOverride.hashtags),
+          media.type === "video" && videoFormats.facebook === "reel" ? "reel" : "video",
         );
         publishedIds.facebook_post_id = result.postId;
         setPostStates((s) => ({
@@ -267,8 +307,12 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
 
       try {
         const ytOverride = overrides.youtube;
-        const title = ytOverride.title || media.name || "Untitled Video";
-        const description = appendHashtags(ytOverride.caption, ytOverride.hashtags);
+        let title = ytOverride.title || media.name || "Untitled Video";
+        let description = appendHashtags(ytOverride.caption, ytOverride.hashtags);
+        if (videoFormats.youtube === "short") {
+          title = includeShortsHashtag(title, 100);
+          description = includeShortsHashtag(description);
+        }
 
         const result = await uploadToYouTube(media.file, title, description);
         publishedIds.youtube_video_id = result.videoId;
@@ -402,9 +446,54 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
         </div>
         <MediaUploader media={media} onMedia={setMedia} />
         {media?.type === "video" && (
-          <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">
-            Video bytes are not sent to the AI. Captions use the filename and any context you provide.
-          </p>
+          <>
+            <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">
+              Video bytes are not sent to the AI. Captions use the filename and any context you provide.
+            </p>
+            <div className="mt-4 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
+                  Video Publishing Mode
+                </span>
+                {videoPreset === "custom" && (
+                  <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500">
+                    Custom per-platform formats
+                  </span>
+                )}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  aria-pressed={videoPreset === "everywhere"}
+                  onClick={() => applyVideoPreset("everywhere")}
+                  className={cn(
+                    "rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
+                    videoPreset === "everywhere"
+                      ? "border-gray-900 bg-gray-900 text-white dark:border-white dark:bg-white dark:text-gray-900"
+                      : "border-gray-200 text-gray-600 hover:border-gray-300 dark:border-gray-700 dark:text-gray-300 dark:hover:border-gray-600",
+                  )}
+                >
+                  Reel / Short Everywhere
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={videoPreset === "landscape"}
+                  onClick={() => applyVideoPreset("landscape")}
+                  className={cn(
+                    "rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
+                    videoPreset === "landscape"
+                      ? "border-gray-900 bg-gray-900 text-white dark:border-white dark:bg-white dark:text-gray-900"
+                      : "border-gray-200 text-gray-600 hover:border-gray-300 dark:border-gray-700 dark:text-gray-300 dark:hover:border-gray-600",
+                  )}
+                >
+                  Reel on Insta + Full Video on FB &amp; YT
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-gray-400 dark:text-gray-500">
+                Fine-tune YouTube and Facebook formats in each platform’s caption tab.
+              </p>
+            </div>
+          </>
         )}
         <label className="mt-3 block">
           <span className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -469,6 +558,10 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
             platform={activePlatformConfig}
             override={overrides[activePlatform]}
             onChange={(next) => setOverride(activePlatform, next)}
+            isVideo={media?.type === "video"}
+            videoFormat={videoFormats[activePlatform]}
+            onVideoFormatChange={(format) => setPlatformVideoFormat(activePlatform, format)}
+            aspectRatio={media?.aspectRatio ?? "original"}
           />
         )}
       </section>
@@ -640,6 +733,78 @@ function appendHashtags(text: string, hashtags: string) {
   const tags = hashtags.trim();
   if (!body) return tags;
   return tags ? `${body}\n\n${tags}` : body;
+}
+
+function includeShortsHashtag(value: string, maxLength?: number) {
+  let text = value.trim();
+  if (/#shorts\b/i.test(text) && (!maxLength || text.length <= maxLength)) {
+    return text;
+  }
+  if (/#shorts\b/i.test(text)) {
+    text = text.replace(/#shorts\b/gi, "").trim();
+  }
+  if (!maxLength) return text ? `${text}\n\n#Shorts` : "#Shorts";
+
+  const suffix = " #Shorts";
+  if (text.length + suffix.length <= maxLength) return `${text}${suffix}`.trim();
+  return `${text.slice(0, maxLength - suffix.length).trimEnd()}${suffix}`;
+}
+
+async function cropImageForUpload(media: MediaItem): Promise<File> {
+  if (media.aspectRatio === "original") return media.file;
+
+  const image = new Image();
+  const imageLoaded = new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("Could not load the image for cropping."));
+  });
+  image.src = media.url;
+  await imageLoaded;
+
+  const targetRatio = aspectRatioValue(media.aspectRatio);
+  const sourceRatio = image.naturalWidth / image.naturalHeight;
+  let sourceX = 0;
+  let sourceY = 0;
+  let sourceWidth = image.naturalWidth;
+  let sourceHeight = image.naturalHeight;
+  if (sourceRatio > targetRatio) {
+    sourceWidth = image.naturalHeight * targetRatio;
+    sourceX = (image.naturalWidth - sourceWidth) / 2;
+  } else {
+    sourceHeight = image.naturalWidth / targetRatio;
+    sourceY = (image.naturalHeight - sourceHeight) / 2;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(sourceWidth));
+  canvas.height = Math.max(1, Math.round(sourceHeight));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("The browser could not prepare the cropped image.");
+  context.drawImage(
+    image,
+    sourceX,
+    sourceY,
+    sourceWidth,
+    sourceHeight,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (result) => result
+        ? resolve(result)
+        : reject(new Error("The browser could not export the cropped image.")),
+      media.file.type,
+    );
+  });
+  return new File([blob], media.file.name, { type: blob.type });
+}
+
+function aspectRatioValue(ratio: Exclude<AspectRatio, "original">) {
+  const [width, height] = ratio.split(":").map(Number);
+  return width / height;
 }
 
 function getPlatformPostText(platformId: PlatformId, override: OverrideMap[PlatformId]) {

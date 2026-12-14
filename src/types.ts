@@ -3,6 +3,10 @@ export type PlatformId =
   | "instagram"
   | "youtube";
 
+export type AspectRatio = "original" | "9:16" | "16:9" | "1:1";
+export type VideoFormat = "full" | "short" | "reel";
+export type VideoFormatMap = Record<PlatformId, VideoFormat>;
+
 export type ConnectionStatus = "connected" | "disconnected";
 
 export interface PlatformAccount {

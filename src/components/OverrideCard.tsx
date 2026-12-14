@@ -1,17 +1,25 @@
 import { RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { PlatformConfig, PlatformOverride } from "@/types";
+import type { AspectRatio, PlatformConfig, PlatformOverride, VideoFormat } from "@/types";
 
 interface OverrideCardProps {
   platform: PlatformConfig;
   override: PlatformOverride;
   onChange: (next: PlatformOverride) => void;
+  isVideo: boolean;
+  videoFormat: VideoFormat;
+  onVideoFormatChange: (format: VideoFormat) => void;
+  aspectRatio: AspectRatio;
 }
 
 export function OverrideCard({
   platform,
   override,
   onChange,
+  isVideo,
+  videoFormat,
+  onVideoFormatChange,
+  aspectRatio,
 }: OverrideCardProps) {
   const hasCustom = Object.values(override).some((value) => value.trim().length > 0);
   const isYouTube = platform.id === "youtube";
@@ -22,6 +30,56 @@ export function OverrideCard({
 
   return (
     <div className="space-y-3">
+      {isVideo && (
+        <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+              Video format
+            </span>
+            <span className="rounded-full bg-gray-100 px-2 py-1 text-[11px] font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+              {platform.id === "youtube"
+                ? videoFormat === "short" ? "YouTube Short" : "Full Video"
+                : platform.id === "facebook"
+                  ? videoFormat === "reel" ? "Facebook Reel" : "Full Video"
+                  : "Instagram Reel"}
+            </span>
+          </div>
+          {platform.id === "instagram" ? (
+            <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+              Instagram publishes all single videos as Reels
+              {aspectRatio === "16:9" ? ", including landscape 16:9 videos." : "."}
+            </p>
+          ) : (
+            <div className="flex gap-2">
+              {(platform.id === "youtube"
+                ? [
+                    { value: "full" as const, label: "Full Video" },
+                    { value: "short" as const, label: "YouTube Short" },
+                  ]
+                : [
+                    { value: "full" as const, label: "Full Video" },
+                    { value: "reel" as const, label: "Facebook Reel" },
+                  ]
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={videoFormat === option.value}
+                  onClick={() => onVideoFormatChange(option.value)}
+                  className={cn(
+                    "flex-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors",
+                    videoFormat === option.value
+                      ? "border-gray-900 bg-gray-900 text-white dark:border-white dark:bg-white dark:text-gray-900"
+                      : "border-gray-200 text-gray-600 hover:border-gray-300 dark:border-gray-700 dark:text-gray-300 dark:hover:border-gray-600",
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {isYouTube && (
         <InputField
           label="Title"
