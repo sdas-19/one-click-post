@@ -260,112 +260,122 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
     const ytPlatform = selectedList.find((p) => p.id === "youtube");
     const igPlatform = selectedList.find((p) => p.id === "instagram");
     const fbPlatform = selectedList.find((p) => p.id === "facebook");
+    let temporaryFilePath: string | null = null;
 
-    if (fbPlatform && media?.file) {
-      setPostStates((s) => ({
-        ...s,
-        facebook: { status: "uploading", message: "Uploading media to Facebook…" },
-      }));
-
-      try {
-        const fbOverride = overrides.facebook;
-        const facebookFile = media.type === "image"
-          ? await cropImageForUpload(media)
-          : media.file;
-        const result = await publishToFacebook(
-          facebookFile,
-          fbOverride.title || media.name,
-          appendHashtags(fbOverride.caption, fbOverride.hashtags),
-          media.type === "video" && videoFormats.facebook === "reel" ? "reel" : "video",
-        );
-        publishedIds.facebook_post_id = result.postId;
+    try {
+      if (fbPlatform && media?.file) {
         setPostStates((s) => ({
           ...s,
           facebook: {
-            status: "success",
-            message: `Published to Facebook (post ID: ${result.postId})`,
+            status: "uploading",
+            message: "Uploading media to Facebook…",
           },
         }));
-      } catch (err) {
-        publishFailed = true;
-        setPostStates((s) => ({
-          ...s,
-          facebook: {
-            status: "error",
-            message: `Facebook post failed: ${(err as Error).message}`,
-          },
-        }));
-      }
-    }
-
-    // Real YouTube upload
-    if (ytPlatform && media?.file) {
-      setPostStates((s) => ({
-        ...s,
-        youtube: { status: "uploading", message: "Uploading video to YouTube…" },
-      }));
-
-      try {
-        const ytOverride = overrides.youtube;
-        let title = ytOverride.title || media.name || "Untitled Video";
-        let description = appendHashtags(ytOverride.caption, ytOverride.hashtags);
-        if (videoFormats.youtube === "short") {
-          title = includeShortsHashtag(title, 100);
-          description = includeShortsHashtag(description);
-        }
-
-        const result = await uploadToYouTube(media.file, title, description);
-        publishedIds.youtube_video_id = result.videoId;
-        setPostStates((s) => ({
-          ...s,
-          youtube: {
-            status: "success",
-            message: `Uploaded to YouTube (video ID: ${result.videoId})`,
-          },
-        }));
-      } catch (err) {
-        publishFailed = true;
-        setPostStates((s) => ({
-          ...s,
-          youtube: {
-            status: "error",
-            message: `YouTube upload failed: ${(err as Error).message}`,
-          },
-        }));
-      }
-    }
-
-    // Real Instagram Reels upload
-    if (igPlatform && media?.file) {
-      setPostStates((s) => ({
-        ...s,
-        instagram: { status: "uploading", message: "Uploading video to storage…" },
-      }));
-
-      try {
-        // Upload video to Supabase Storage for a public URL
-        const fileName = `reels/${Date.now()}-${media.name.replace(/\s/g, "-")}`;
-        const { error: uploadErr } = await supabase.storage
-          .from("reels")
-          .upload(fileName, media.file);
-
-        if (uploadErr) throw new Error(`Storage upload failed: ${uploadErr.message}`);
-
-        const { data: publicUrlData } = supabase.storage
-          .from("reels")
-          .getPublicUrl(fileName);
-
-        const videoUrl = publicUrlData.publicUrl;
-
-        setPostStates((s) => ({
-          ...s,
-          instagram: { status: "posting", message: "Creating Instagram Reels container…" },
-        }));
-
-        const igOverride = overrides.instagram;
-        const reelCaption = appendHashtags(igOverride.caption, igOverride.hashtags);
 
         try {
+          const fbOverride = overrides.facebook;
+          const facebookFile = media.type === "image"
+            ? await cropImageForUpload(media)
+            : media.file;
+          const result = await publishToFacebook(
+            facebookFile,
+            fbOverride.title || media.name,
+            appendHashtags(fbOverride.caption, fbOverride.hashtags),
+            media.type === "video" && videoFormats.facebook === "reel" ? "reel" : "video",
+          );
+          publishedIds.facebook_post_id = result.postId;
+          setPostStates((s) => ({
+            ...s,
+            facebook: {
+              status: "success",
+              message: `Published to Facebook (post ID: ${result.postId})`,
+            },
+          }));
+        } catch (err) {
+          publishFailed = true;
+          setPostStates((s) => ({
+            ...s,
+            facebook: {
+              status: "error",
+              message: `Facebook post failed: ${(err as Error).message}`,
+            },
+          }));
+        }
+      }
+
+      // Real YouTube upload
+      if (ytPlatform && media?.file) {
+        setPostStates((s) => ({
+          ...s,
+          youtube: {
+            status: "uploading",
+            message: "Uploading video to YouTube…",
+          },
+        }));
+
+        try {
+          const ytOverride = overrides.youtube;
+          let title = ytOverride.title || media.name || "Untitled Video";
+          let description = appendHashtags(ytOverride.caption, ytOverride.hashtags);
+          if (videoFormats.youtube === "short") {
+            title = includeShortsHashtag(title, 100);
+            description = includeShortsHashtag(description);
+          }
+
+          const result = await uploadToYouTube(media.file, title, description);
+          publishedIds.youtube_video_id = result.videoId;
+          setPostStates((s) => ({
+            ...s,
+            youtube: {
+              status: "success",
+              message: `Uploaded to YouTube (video ID: ${result.videoId})`,
+            },
+          }));
+        } catch (err) {
+          publishFailed = true;
+          setPostStates((s) => ({
+            ...s,
+            youtube: {
+              status: "error",
+              message: `YouTube upload failed: ${(err as Error).message}`,
+            },
+          }));
+        }
+      }
+
+      // Real Instagram Reels upload
+      if (igPlatform && media?.file) {
+        setPostStates((s) => ({
+          ...s,
+          instagram: {
+            status: "uploading",
+            message: "Uploading video to storage…",
+          },
+        }));
+
+        try {
+          // Upload video to Supabase Storage for a public URL
+          temporaryFilePath = `reels/${Date.now()}-${media.name.replace(/\s/g, "-")}`;
+          const { error: uploadErr } = await supabase.storage
+            .from("reels")
+            .upload(temporaryFilePath, media.file);
+
+          if (uploadErr) throw new Error(`Storage upload failed: ${uploadErr.message}`);
+
+          const { data: publicUrlData } = supabase.storage
+            .from("reels")
+            .getPublicUrl(temporaryFilePath);
+
+          const videoUrl = publicUrlData.publicUrl;
+
+          setPostStates((s) => ({
+            ...s,
+            instagram: { status: "posting", message: "Creating Instagram Reels container…" },
+          }));
+
+          const igOverride = overrides.instagram;
+          const reelCaption = appendHashtags(igOverride.caption, igOverride.hashtags);
+
           const result = await publishInstagramReel(videoUrl, reelCaption);
           publishedIds.instagram_media_id = result.mediaId;
           setPostStates((s) => ({
@@ -375,19 +385,29 @@ export function CreateView({ accounts, selected, onToggle, onPublished }: Create
               message: `Reel published to Instagram (media ID: ${result.mediaId})`,
             },
           }));
-
-        } finally {
-          await supabase.storage.from("reels").remove([fileName]);
+        } catch (err) {
+          publishFailed = true;
+          setPostStates((s) => ({
+            ...s,
+            instagram: {
+              status: "error",
+              message: `Instagram upload failed: ${(err as Error).message}`,
+            },
+          }));
         }
-      } catch (err) {
-        publishFailed = true;
-        setPostStates((s) => ({
-          ...s,
-          instagram: {
-            status: "error",
-            message: `Instagram upload failed: ${(err as Error).message}`,
-          },
-        }));
+      }
+    } finally {
+      if (temporaryFilePath) {
+        try {
+          const { error: cleanupError } = await supabase.storage
+            .from("reels")
+            .remove([temporaryFilePath]);
+          if (cleanupError) {
+            console.warn("Failed to remove temporary Instagram media from Supabase Storage.", cleanupError);
+          }
+        } catch (cleanupError) {
+          console.warn("Failed to remove temporary Instagram media from Supabase Storage.", cleanupError);
+        }
       }
     }
 
