@@ -188,46 +188,6 @@ function upstreamErrorMessage(body: string) {
   return body;
 }
 
-function availableFlashModels(value: unknown) {
-  if (!isRecord(value) || !Array.isArray(value.models)) return [];
-  const available = value.models.flatMap((model): string[] => {
-    if (
-      !isRecord(model) ||
-      typeof model.name !== "string" ||
-      !Array.isArray(model.supportedGenerationMethods) ||
-      !model.supportedGenerationMethods.includes("generateContent")
-    ) {
-      return [];
-    }
-    const name = model.name.startsWith("models/") ? model.name : `models/${model.name}`;
-    if (
-      !/^models\/[A-Za-z0-9._-]+$/.test(name) ||
-      !/gemini/i.test(name) ||
-      /tts|audio|image|vision|embedding|aqa/i.test(name)
-    ) {
-      return [];
-    }
-    return [name];
-  });
-  const preference = [
-    "models/gemini-4-hydrogen",
-    "models/gemini-3-flash",
-    "models/gemini-2.5-flash",
-    "models/gemini-2.0-flash",
-  ];
-  const preferredModels = preference
-    .map((preferredName) =>
-      available.find((name) => name === preferredName || name.startsWith(`${preferredName}-`))
-    )
-    .filter((name): name is string => name !== undefined);
-  return [
-    ...new Set([
-      ...preferredModels,
-      ...available.filter((name) => !preferredModels.includes(name)),
-    ]),
-  ].slice(0, 5);
-}
-
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
@@ -316,88 +276,87 @@ Deno.serve(async (request: Request) => {
       parts.push({ inline_data: { mime_type: mimeType, data: imageData } });
     }
 
-    const modelListResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-      { signal: AbortSignal.timeout(15000) },
-    );
-    let discoveredModels: string[] = [];
-    if (modelListResponse.ok) {
-      const modelList: unknown = await modelListResponse.json();
-      discoveredModels = availableFlashModels(modelList);
-    } else {
-      const discoveryError = await modelListResponse.text();
-      console.error("Gemini model discovery error:", upstreamErrorMessage(discoveryError));
-    }
-
     const modelCandidates = [
-      ...new Set([
-        ...discoveredModels,
-        "models/gemini-4-hydrogen",
-        "models/gemini-3-flash",
-        "models/gemini-2.5-flash",
-        "models/gemini-2.0-flash",
-      ]),
-    ];
+  "models/gemini-3.5-flash",
+  "models/gemini-3.5-flash-lite",
+  "models/gemini-2.5-flash",
+  ];
+
     let geminiResponse: Response | undefined;
     let lastGeminiError: { status: number; body: string } | undefined;
+
     for (const modelName of modelCandidates) {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/${modelName}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          signal: AbortSignal.timeout(60000),
-          body: JSON.stringify({
-            contents: [{ parts }],
-            generationConfig: {
-              responseMimeType: "application/json",
-              responseSchema: {
-                type: "OBJECT",
-                properties: {
-                  youtube: {
-                    type: "OBJECT",
-                    properties: {
-                      title: { type: "STRING" },
-                      description: { type: "STRING" },
-                    },
-                    required: ["title", "description"],
-                  },
-                  instagram: {
-                    type: "OBJECT",
-                    properties: { caption: { type: "STRING" } },
-                    required: ["caption"],
-                  },
-                  facebook: {
-                    type: "OBJECT",
-                    properties: { caption: { type: "STRING" } },
-                    required: ["caption"],
-                  },
-                },
-                required: ["youtube", "instagram", "facebook"],
+      const generationConfig: Record<string, unknown> = {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            youtube: {
+              type: "OBJECT",
+              properties: {
+                title: { type: "STRING" },
+                description: { type: "STRING" },
               },
+              required: ["title", "description"],
             },
-          }),
+            instagram: {
+              type: "OBJECT",
+              properties: { caption: { type: "STRING" } },
+              required: ["caption"],
+            },
+            facebook: {
+              type: "OBJECT",
+              properties: { caption: { type: "STRING" } },
+              required: ["caption"],
+            },
+          },
+          required: ["youtube", "instagram", "facebook"],
         },
-      );
-      if (response.ok) {
-        geminiResponse = response;
-        break;
+      };
+
+      if (modelName.includes("2.5")) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
       }
 
-      const upstreamBody = await response.text();
-      lastGeminiError = { status: response.status, body: upstreamBody };
-      console.error(`Gemini API error for ${modelName}:`, upstreamErrorMessage(upstreamBody));
-      if (response.status !== 404) break;
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/${modelName}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            signal: AbortSignal.timeout(20000),
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig,
+            }),
+          },
+        );
+
+        if (response.ok) {
+          geminiResponse = response;
+          break;
+        }
+
+        const upstreamBody = await response.text();
+        lastGeminiError = { status: response.status, body: upstreamBody };
+        console.error(`Gemini API error for ${modelName}:`, upstreamErrorMessage(upstreamBody));
+
+        if (![404, 429, 503].includes(response.status)) break;
+      } catch (err) {
+        console.error(`Request failed for ${modelName}:`, err);
+        lastGeminiError = { status: 504, body: "The AI service timed out. Please try again." };
+      }
     }
+
     if (!geminiResponse) {
       const status = lastGeminiError?.status ?? 502;
-      const detail = lastGeminiError?.body ?? "No supported Gemini Flash model was available.";
-      return jsonResponse({
-        error: `Gemini caption generation failed (${status}): ${detail}`,
-      }, 502);
+      const cleanMessage = status === 503 || status === 429
+        ? "AI is temporarily busy. Please click generate again in a moment."
+        : upstreamErrorMessage(lastGeminiError?.body ?? "No supported Gemini model was available.");
+      return jsonResponse({ error: cleanMessage }, 502);
     }
 
     const geminiData: unknown = await geminiResponse.json();
