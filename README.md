@@ -1,4 +1,4 @@
-# one-click-post
+# one click post
 
 
 
